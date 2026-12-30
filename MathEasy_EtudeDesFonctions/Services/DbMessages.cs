@@ -11,4 +11,8 @@ public static class DbMessages
     // 2601 et 2627 : violation d'un index ou d'une contrainte unique.
     public static bool IsDuplicate(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };
+
+    // 547 : violation d'une clé étrangère.
+    public static bool IsMissingReference(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 547 };
 }

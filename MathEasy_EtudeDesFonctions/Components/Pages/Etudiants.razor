@@ -18,7 +18,7 @@
 <section class="card shadow p-4 mb-4">
     <h2 class="h5">@(form.Id == 0 ? "Ajouter un étudiant" : "Modifier l'étudiant")</h2>
 
-    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="etudiant">
+    <EditForm Model="form" OnValidSubmit="SaveAsync" OnInvalidSubmit="() => error = message = null" FormName="etudiant">
         <DataAnnotationsValidator />
 
         <div class="row g-3">

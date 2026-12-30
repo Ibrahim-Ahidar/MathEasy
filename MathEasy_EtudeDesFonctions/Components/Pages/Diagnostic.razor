@@ -14,7 +14,7 @@
 }
 
 <section class="card shadow p-4">
-    <EditForm Model="form" OnValidSubmit="SearchAsync" FormName="table">
+    <EditForm Model="form" OnValidSubmit="SearchAsync" OnInvalidSubmit="() => result = error = null" FormName="table">
         <DataAnnotationsValidator />
         <label for="table" class="form-label">Nom de la table</label>
         <InputText id="table" class="form-control" @bind-Value="form.Name" />

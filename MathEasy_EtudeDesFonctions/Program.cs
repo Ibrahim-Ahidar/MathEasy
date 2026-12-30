@@ -23,6 +23,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseStatusCodePagesWithReExecute("/PageIntrouvable");
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAntiforgery();

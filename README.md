@@ -4,7 +4,7 @@ Application Blazor Server (.NET 8) d'étude des mathématiques, avec une base de
 
 ## Logiciels requis
 
-- SDK .NET 8 ou plus récent, avec le runtime ASP.NET Core 8.0
+- SDK .NET 9.0.200 ou plus récent (.NET 10 conseillé), nécessaire pour le format `.slnx`, avec le runtime ASP.NET Core 8.0
 - SQL Server (Express suffit) avec l'authentification Windows
 - Git
 

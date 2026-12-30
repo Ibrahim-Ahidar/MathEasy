@@ -101,7 +101,9 @@
     private string? error;
     private string? answerError;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
     {
         try
         {
@@ -193,6 +195,13 @@
             db.Attempts.Add(attempt);
             await db.SaveChangesAsync();
             score = attempt.Score;
+        }
+        catch (DbUpdateException exception) when (DbMessages.IsMissingReference(exception))
+        {
+            ClearQuiz();
+            selection.StudentId = 0;
+            await LoadAsync();
+            error ??= "Cet étudiant n'existe plus. Choisissez un autre étudiant.";
         }
         catch (Exception exception)
         {
