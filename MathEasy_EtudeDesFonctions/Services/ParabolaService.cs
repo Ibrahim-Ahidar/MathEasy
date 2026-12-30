@@ -115,14 +115,14 @@ public sealed class ParabolaService
             double x = xmin + (xmax - xmin) * i / 10.0;
             double px = X(x);
             svg.Append(CultureInfo.InvariantCulture, $"<line x1='{px:F2}' y1='{top}' x2='{px:F2}' y2='{bottom}' stroke='#e5e7eb'/>");
-            svg.Append(CultureInfo.InvariantCulture, $"<text x='{px:F2}' y='478' text-anchor='middle' font-size='11' fill='#374151'>{Svg(x)}</text>");
+            svg.Append(CultureInfo.InvariantCulture, $"<text x='{px:F2}' y='478' text-anchor='middle' font-size='11' fill='#374151'>{Format(x)}</text>");
         }
         for (int i = 0; i <= 8; i++)
         {
             double y = ymin + (ymax - ymin) * i / 8.0;
             double py = Y(y);
             svg.Append(CultureInfo.InvariantCulture, $"<line x1='{left}' y1='{py:F2}' x2='{right}' y2='{py:F2}' stroke='#e5e7eb'/>");
-            svg.Append(CultureInfo.InvariantCulture, $"<text x='35' y='{py + 4:F2}' text-anchor='middle' font-size='11' fill='#374151'>{Svg(y)}</text>");
+            svg.Append(CultureInfo.InvariantCulture, $"<text x='35' y='{py + 4:F2}' text-anchor='middle' font-size='11' fill='#374151'>{Format(y)}</text>");
         }
 
         // Axes, if they are inside the visible frame
@@ -147,7 +147,7 @@ public sealed class ParabolaService
 
         // Vertex marker and label
         svg.Append(CultureInfo.InvariantCulture, $"<circle cx='{X(alpha):F2}' cy='{Y(beta):F2}' r='5' fill='#dc2626'/>");
-        svg.Append(CultureInfo.InvariantCulture, $"<text x='{X(alpha) + 10:F2}' y='{Y(beta) - 12:F2}' fill='#dc2626' font-size='14' font-weight='bold'>Ω({Svg(alpha)} ; {Svg(beta)})</text>");
+        svg.Append(CultureInfo.InvariantCulture, $"<text x='{X(alpha) + 10:F2}' y='{Y(beta) - 12:F2}' fill='#dc2626' font-size='14' font-weight='bold'>Ω({Format(alpha)} ; {Format(beta)})</text>");
         svg.Append("<text x='755' y='490' font-size='14' fill='#111827'>x</text>");
         svg.Append("<text x='12' y='22' font-size='14' fill='#111827'>y = f(x)</text>");
         svg.Append("</svg>");
