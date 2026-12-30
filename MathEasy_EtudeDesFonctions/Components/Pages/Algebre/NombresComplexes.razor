@@ -1,0 +1,211 @@
+@page "/Algebre/NombresComplexes"
+@implements IAsyncDisposable
+@inject ComplexCalculator Calculator
+@inject IJSRuntime JS
+
+<PageTitle>Opérations sur les nombres complexes - MathEasy</PageTitle>
+
+<div class="container mt-4 mb-5">
+
+    <h1 class="text-center mb-3">
+        Opérations sur les nombres complexes
+    </h1>
+
+    <p class="text-center text-muted">
+        Saisir les nombres réels a et b pour calculer z = a + ib.
+    </p>
+
+    <section class="card shadow p-4">
+        <EditForm Model="input" OnValidSubmit="Calculate" FormName="complexe">
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <label for="A" class="form-label fw-bold">
+                        Valeur de a
+                    </label>
+
+                    <InputNumber id="A"
+                                 @bind-Value="input.A"
+                                 step="any"
+                                 class="form-control"
+                                 ParsingErrorMessage="Saisir un nombre pour a." />
+                    <ValidationMessage For="() => input.A" />
+                </div>
+
+                <div class="col-md-6">
+                    <label for="B" class="form-label fw-bold">
+                        Valeur de b
+                    </label>
+
+                    <InputNumber id="B"
+                                 @bind-Value="input.B"
+                                 step="any"
+                                 class="form-control"
+                                 ParsingErrorMessage="Saisir un nombre pour b." />
+                    <ValidationMessage For="() => input.B" />
+                </div>
+
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 mt-3">
+                Calculer les opérations
+            </button>
+
+        </EditForm>
+    </section>
+
+    @if (result is not null)
+    {
+        <section class="card shadow p-4 mt-4">
+
+            <h2 class="h4 text-center text-primary">
+                Résultats
+            </h2>
+
+            <div class="alert alert-info mt-3">
+
+                <p class="mb-2">
+                    <strong>Forme algébrique :</strong>
+                    @result.AlgebraicForm
+                </p>
+
+                <p class="mb-2">
+                    <strong>Partie réelle :</strong>
+                    Re(z) = @result.RealPart
+                </p>
+
+                <p class="mb-2">
+                    <strong>Partie imaginaire :</strong>
+                    Im(z) = @result.ImaginaryPart
+                </p>
+
+                <p class="mb-2">
+                    <strong>Conjugué :</strong>
+                    @result.Conjugate
+                </p>
+
+                <p class="mb-2">
+                    <strong>Module :</strong>
+                    |z| = @result.Modulus
+                </p>
+
+                <p class="mb-2">
+                    <strong>Produit :</strong>
+                    z × z̄ = @result.Product
+                </p>
+
+                <p class="mb-2">
+                    <strong>Argument principal :</strong>
+                    @result.ArgumentRadians rad =
+                    @result.ArgumentDegrees°
+                </p>
+
+                <p class="mb-0">
+                    <strong>Forme trigonométrique :</strong>
+                    @result.TrigonometricForm
+                </p>
+
+            </div>
+        </section>
+
+        <section class="card shadow p-4 mt-4">
+
+            <h2 class="h4 text-center text-primary">
+                Représentation dans le plan complexe
+            </h2>
+
+            <p class="text-center text-muted mb-2">
+                Le point M représente le nombre complexe z = x + iy,
+                avec M(x, y).
+            </p>
+
+            <div class="w-100" style="max-width: 760px; margin: 0 auto;">
+
+                <canvas @ref="canvas"
+                        id="complexPlane"
+                        width="720"
+                        height="520"
+                        class="img-fluid border rounded"
+                        style="width:100%; height:auto; background:#fff;"
+                        aria-label="Plan complexe représentant le point M, le module et l'argument">
+                </canvas>
+
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center gap-3 mt-3">
+
+                <span style="color:#2563eb;">
+                    <strong>● Vecteur OM : z</strong>
+                </span>
+
+                <span style="color:#f97316;">
+                    <strong>● Module : |z|</strong>
+                </span>
+
+                <span style="color:#16a34a;">
+                    <strong>● Argument : θ</strong>
+                </span>
+
+                <span style="color:#dc2626;">
+                    <strong>● Point M</strong>
+                </span>
+
+            </div>
+
+            <p class="text-center mt-3 mb-0">
+                <strong>
+                    M(@result.RealPart ; @result.ImaginaryPart)
+                </strong>
+                — abscisse : Re(z), ordonnée : Im(z).
+            </p>
+
+        </section>
+    }
+
+</div>
+
+@code {
+    private readonly InputModel input = new();
+    private ComplexResult? result;
+    private ElementReference canvas;
+    private IJSObjectReference? module;
+    private bool redraw;
+
+    private void Calculate()
+    {
+        result = Calculator.Calculate(input.A, input.B);
+        redraw = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!redraw || result is null)
+            return;
+
+        redraw = false;
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/complex-plane.js");
+        await module.InvokeVoidAsync("draw", canvas, result.RealCoordinate, result.ImaginaryCoordinate);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+            return;
+
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Le circuit est déjà fermé.
+        }
+    }
+
+    private sealed class InputModel
+    {
+        public double A { get; set; } = 1;
+        public double B { get; set; } = 1;
+    }
+}

@@ -1,0 +1,70 @@
+@page "/Diagnostic"
+@using Microsoft.Data.SqlClient
+@inject IDbContextFactory<MathEasyDbContext> DbFactory
+@inject ILogger<Diagnostic> Logger
+
+<PageTitle>Diagnostic - MathEasy</PageTitle>
+
+<h1 class="mb-3">Diagnostic de la base de données</h1>
+<p>Recherche d'une table avec la procédure stockée <code>dbo.RechercherUneTable</code>.</p>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<section class="card shadow p-4">
+    <EditForm Model="form" OnValidSubmit="SearchAsync" FormName="table">
+        <DataAnnotationsValidator />
+        <label for="table" class="form-label">Nom de la table</label>
+        <InputText id="table" class="form-control" @bind-Value="form.Name" />
+        <ValidationMessage For="() => form.Name" />
+        <button type="submit" class="btn btn-primary mt-3">Rechercher</button>
+    </EditForm>
+
+    @if (result is not null)
+    {
+        <p class="mt-3 mb-0" id="resultat">@result</p>
+    }
+</section>
+
+@code {
+    private readonly SearchForm form = new();
+    private string? result;
+    private string? error;
+
+    private async Task SearchAsync()
+    {
+        result = error = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var name = new SqlParameter("@NomTable", System.Data.SqlDbType.NVarChar, 128) { Value = form.Name.Trim() };
+            var tables = await db.Database
+                .SqlQueryRaw<TableInfo>("EXEC dbo.RechercherUneTable @NomTable", name)
+                .ToListAsync();
+
+            result = tables.Count == 0
+                ? "Aucune table trouvée."
+                : "Table trouvée : " + string.Join(", ", tables.Select(t => $"{t.TABLE_SCHEMA}.{t.TABLE_NAME}"));
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Recherche de table impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private sealed class SearchForm
+    {
+        [Required(ErrorMessage = "Saisir un nom de table.")]
+        [StringLength(128, ErrorMessage = "128 caractères au maximum.")]
+        public string Name { get; set; } = "Students";
+    }
+
+    private sealed class TableInfo
+    {
+        public string TABLE_SCHEMA { get; set; } = "";
+        public string TABLE_NAME { get; set; } = "";
+    }
+}

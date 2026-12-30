@@ -1,0 +1,212 @@
+@page "/Etudiants"
+@inject IDbContextFactory<MathEasyDbContext> DbFactory
+@inject ILogger<Etudiants> Logger
+
+<PageTitle>Étudiants - MathEasy</PageTitle>
+
+<h1 class="mb-3">Étudiants</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (message is not null)
+{
+    <div class="alert alert-success">@message</div>
+}
+
+<section class="card shadow p-4 mb-4">
+    <h2 class="h5">@(form.Id == 0 ? "Ajouter un étudiant" : "Modifier l'étudiant")</h2>
+
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="etudiant">
+        <DataAnnotationsValidator />
+
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label for="prenom" class="form-label">Prénom</label>
+                <InputText id="prenom" class="form-control" @bind-Value="form.FirstName" />
+                <ValidationMessage For="() => form.FirstName" />
+            </div>
+            <div class="col-md-4">
+                <label for="nom" class="form-label">Nom</label>
+                <InputText id="nom" class="form-control" @bind-Value="form.LastName" />
+                <ValidationMessage For="() => form.LastName" />
+            </div>
+            <div class="col-md-4">
+                <label for="email" class="form-label">Adresse e-mail</label>
+                <InputText id="email" class="form-control" @bind-Value="form.Email" />
+                <ValidationMessage For="() => form.Email" />
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-3">@(form.Id == 0 ? "Ajouter" : "Enregistrer")</button>
+        @if (form.Id != 0)
+        {
+            <button type="button" class="btn btn-outline-secondary mt-3 ms-2" @onclick="ResetForm">Annuler</button>
+        }
+    </EditForm>
+</section>
+
+@if (students is not null)
+{
+    @if (students.Count == 0)
+    {
+        <p>Aucun étudiant enregistré.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-bordered bg-white align-middle">
+                <thead>
+                    <tr><th>Prénom</th><th>Nom</th><th>Adresse e-mail</th><th>Inscrit le</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var student in students)
+                    {
+                        <tr @key="student.Id">
+                            <td>@student.FirstName</td>
+                            <td>@student.LastName</td>
+                            <td>@student.Email</td>
+                            <td>@student.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                            <td>
+                                @if (deleteId == student.Id)
+                                {
+                                    <span class="me-2">Supprimer cet étudiant et ses tentatives ?</span>
+                                    <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(student.Id)">Confirmer</button>
+                                    <button class="btn btn-outline-secondary btn-sm ms-1" @onclick="() => deleteId = null">Annuler</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline-primary btn-sm" @onclick="() => Edit(student)">Modifier</button>
+                                    <button class="btn btn-outline-danger btn-sm ms-1" @onclick="() => deleteId = student.Id">Supprimer</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private StudentForm form = new();
+    private List<Student>? students;
+    private int? deleteId;
+    private string? error;
+    private string? message;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            students = await db.Students.AsNoTracking()
+                .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+                .ToListAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture des étudiants impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        error = message = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            Student? student;
+            if (form.Id == 0)
+            {
+                student = new Student { CreatedAt = DateTime.UtcNow };
+                db.Students.Add(student);
+            }
+            else
+            {
+                student = await db.Students.FindAsync(form.Id);
+                if (student is null)
+                {
+                    error = "Cet étudiant n'existe plus.";
+                    ResetForm();
+                    await LoadAsync();
+                    return;
+                }
+            }
+
+            student.FirstName = form.FirstName.Trim();
+            student.LastName = form.LastName.Trim();
+            student.Email = form.Email.Trim();
+            await db.SaveChangesAsync();
+
+            message = form.Id == 0 ? "Étudiant ajouté." : "Étudiant modifié.";
+            ResetForm();
+            await LoadAsync();
+        }
+        catch (DbUpdateException exception) when (DbMessages.IsDuplicate(exception))
+        {
+            error = "Un étudiant avec cette adresse e-mail existe déjà.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Enregistrement d'un étudiant impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        error = message = null;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            await db.Students.Where(s => s.Id == id).ExecuteDeleteAsync();
+            message = "Étudiant supprimé.";
+            deleteId = null;
+            if (form.Id == id)
+                ResetForm();
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Suppression d'un étudiant impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private void Edit(Student student)
+    {
+        error = message = null;
+        form = new StudentForm
+        {
+            Id = student.Id,
+            FirstName = student.FirstName,
+            LastName = student.LastName,
+            Email = student.Email
+        };
+    }
+
+    private void ResetForm() => form = new StudentForm();
+
+    private sealed class StudentForm
+    {
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "Le prénom est obligatoire.")]
+        [StringLength(100, ErrorMessage = "Le prénom ne doit pas dépasser 100 caractères.")]
+        public string FirstName { get; set; } = "";
+
+        [Required(ErrorMessage = "Le nom est obligatoire.")]
+        [StringLength(100, ErrorMessage = "Le nom ne doit pas dépasser 100 caractères.")]
+        public string LastName { get; set; } = "";
+
+        [Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
+        [RegularExpression(@"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$", ErrorMessage = "L'adresse e-mail n'est pas valide.")]
+        [StringLength(256, ErrorMessage = "L'adresse e-mail ne doit pas dépasser 256 caractères.")]
+        public string Email { get; set; } = "";
+    }
+}

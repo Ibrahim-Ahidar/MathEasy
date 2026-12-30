@@ -1,0 +1,72 @@
+@page "/Chapitres"
+@inject IDbContextFactory<MathEasyDbContext> DbFactory
+@inject ILogger<Chapitres> Logger
+
+<PageTitle>Chapitres - MathEasy</PageTitle>
+
+<h1 class="mb-3">Chapitres</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (chapters is not null)
+{
+    <div class="table-responsive">
+        <table class="table table-bordered bg-white align-middle">
+            <thead>
+                <tr><th>Chapitre</th><th>Description</th><th>Exercices</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var chapter in chapters)
+                {
+                    <tr @key="chapter.Id">
+                        <td>@chapter.Title</td>
+                        <td>@chapter.Description</td>
+                        <td>@chapter.Exercises.Count</td>
+                        <td>
+                            <button class="btn btn-outline-primary btn-sm" @onclick="() => selected = chapter">Voir les exercices</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (selected is not null)
+{
+    <section class="card shadow p-4">
+        <h2 class="h5">Exercices : @selected.Title</h2>
+        <ol class="mb-0">
+            @foreach (var exercise in selected.Exercises.OrderBy(e => e.Id))
+            {
+                <li @key="exercise.Id">@exercise.Statement (@exercise.Points.ToString("0.##") pt)</li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    private List<Chapter>? chapters;
+    private Chapter? selected;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            chapters = await db.Chapters.AsNoTracking()
+                .Include(c => c.Exercises)
+                .OrderBy(c => c.DisplayOrder)
+                .ToListAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture des chapitres impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+}

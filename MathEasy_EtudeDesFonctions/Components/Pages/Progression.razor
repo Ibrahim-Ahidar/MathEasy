@@ -1,0 +1,131 @@
+@page "/Progression"
+@inject IDbContextFactory<MathEasyDbContext> DbFactory
+@inject ILogger<Progression> Logger
+
+<PageTitle>Progression - MathEasy</PageTitle>
+
+<h1 class="mb-3">Progression</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (students is not null)
+{
+    <div class="mb-4">
+        <label for="etudiant" class="form-label">Étudiant</label>
+        <select id="etudiant" class="form-select" @bind="studentId" @bind:after="LoadProgressAsync">
+            <option value="0">-- Choisir --</option>
+            @foreach (var student in students)
+            {
+                <option value="@student.Id">@student.FirstName @student.LastName (@student.Email)</option>
+            }
+        </select>
+    </div>
+}
+
+@if (progress is not null && attempts is not null)
+{
+    @if (attempts.Count == 0)
+    {
+        <p>Aucune tentative pour cet étudiant.</p>
+    }
+    else
+    {
+        <h2 class="h5">Score par chapitre</h2>
+        <table class="table table-bordered bg-white" id="moyennes">
+            <thead>
+                <tr><th>Chapitre</th><th>Tentatives</th><th>Score moyen</th><th>Meilleur score</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var line in progress)
+                {
+                    <tr @key="line.ChapterId">
+                        <td>@line.ChapterTitle</td>
+                        <td>@line.AttemptCount</td>
+                        <td>@line.AverageScore.ToString("0.##") / @line.MaxScore.ToString("0.##")</td>
+                        <td>@line.BestScore.ToString("0.##") / @line.MaxScore.ToString("0.##")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <h2 class="h5">Tentatives</h2>
+        <table class="table table-bordered bg-white" id="tentatives">
+            <thead>
+                <tr><th>Date</th><th>Chapitre</th><th>Score</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var attempt in attempts)
+                {
+                    <tr @key="attempt.Id">
+                        <td>@attempt.StartedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@attempt.Chapter.Title</td>
+                        <td>@attempt.Score.ToString("0.##")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<Student>? students;
+    private List<ChapterProgress>? progress;
+    private List<Attempt>? attempts;
+    private int studentId;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            students = await db.Students.AsNoTracking()
+                .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+                .ToListAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture des étudiants impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private async Task LoadProgressAsync()
+    {
+        progress = null;
+        attempts = null;
+        error = null;
+        var id = studentId;
+        if (id == 0)
+            return;
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            // La valeur interpolée est envoyée comme paramètre SQL.
+            var lines = await db.Database
+                .SqlQuery<ChapterProgress>($"EXEC dbo.ProgressionEtudiant @StudentId = {id}")
+                .ToListAsync();
+            var list = await db.Attempts.AsNoTracking()
+                .Include(a => a.Chapter)
+                .Where(a => a.StudentId == id)
+                .OrderByDescending(a => a.StartedAt)
+                .ToListAsync();
+
+            if (id == studentId)
+            {
+                progress = lines;
+                attempts = list;
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture de la progression impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+}

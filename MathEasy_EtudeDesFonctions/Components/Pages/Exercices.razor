@@ -1,0 +1,223 @@
+@page "/Exercices"
+@inject IDbContextFactory<MathEasyDbContext> DbFactory
+@inject ILogger<Exercices> Logger
+
+<PageTitle>Exercices - MathEasy</PageTitle>
+
+<h1 class="mb-3">Exercices</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (students is not null && chapters is not null)
+{
+    @if (students.Count == 0)
+    {
+        <p>Aucun étudiant enregistré. <a href="Etudiants">Ajouter un étudiant</a>.</p>
+    }
+
+    <section class="card shadow p-4 mb-4">
+        <EditForm Model="selection" OnValidSubmit="StartAsync" FormName="choix">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="etudiant" class="form-label">Étudiant</label>
+                    <InputSelect id="etudiant" class="form-select" @bind-Value="selection.StudentId" @bind-Value:after="ClearQuiz">
+                        <option value="0">-- Choisir --</option>
+                        @foreach (var student in students)
+                        {
+                            <option value="@student.Id">@student.FirstName @student.LastName (@student.Email)</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => selection.StudentId" />
+                </div>
+                <div class="col-md-6">
+                    <label for="chapitre" class="form-label">Chapitre</label>
+                    <InputSelect id="chapitre" class="form-select" @bind-Value="selection.ChapterId" @bind-Value:after="ClearQuiz">
+                        <option value="0">-- Choisir --</option>
+                        @foreach (var chapter in chapters)
+                        {
+                            <option value="@chapter.Id">@chapter.Title</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => selection.ChapterId" />
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3">Commencer</button>
+        </EditForm>
+    </section>
+}
+
+@if (items is not null)
+{
+    @if (score is not null)
+    {
+        <div class="alert alert-info" id="score">
+            <strong>Score : @score.Value.ToString("0.##") / @maxScore.ToString("0.##")</strong>
+        </div>
+    }
+
+    <EditForm Model="items" OnSubmit="SubmitAsync" FormName="reponses">
+        @foreach (var item in items)
+        {
+            <div class="card shadow p-3 mb-3 exercice" @key="item.Exercise.Id">
+                <label for="reponse-@item.Exercise.Id" class="form-label fw-bold">@item.Exercise.Statement</label>
+                <InputText id="@($"reponse-{item.Exercise.Id}")" class="form-control" maxlength="200"
+                           disabled="@(score is not null)" @bind-Value="item.Answer" />
+
+                @if (score is not null)
+                {
+                    <p class="mt-2 mb-0 @(item.IsCorrect ? "text-success" : "text-danger")">
+                        @(item.IsCorrect ? "Correct." : $"Incorrect. Réponse attendue : {item.Exercise.CorrectAnswer}.")
+                    </p>
+                    <p class="mb-0 text-muted">@item.Exercise.Explanation</p>
+                }
+            </div>
+        }
+
+        @if (answerError is not null)
+        {
+            <div class="alert alert-warning">@answerError</div>
+        }
+
+        @if (score is null)
+        {
+            <button type="submit" class="btn btn-primary" disabled="@saving">Valider mes réponses</button>
+        }
+    </EditForm>
+}
+
+@code {
+    private readonly Selection selection = new();
+    private List<Student>? students;
+    private List<Chapter>? chapters;
+    private List<QuizItem>? items;
+    private DateTime startedAt;
+    private decimal? score;
+    private decimal maxScore;
+    private bool saving;
+    private string? error;
+    private string? answerError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            students = await db.Students.AsNoTracking()
+                .OrderBy(s => s.LastName).ThenBy(s => s.FirstName)
+                .ToListAsync();
+            chapters = await db.Chapters.AsNoTracking().OrderBy(c => c.DisplayOrder).ToListAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture des étudiants et chapitres impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private void ClearQuiz()
+    {
+        items = null;
+        score = null;
+        error = answerError = null;
+    }
+
+    private async Task StartAsync()
+    {
+        ClearQuiz();
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var exercises = await db.Exercises.AsNoTracking()
+                .Where(e => e.ChapterId == selection.ChapterId)
+                .OrderBy(e => e.Id)
+                .ToListAsync();
+
+            if (exercises.Count == 0)
+            {
+                error = "Ce chapitre ne contient aucun exercice.";
+                return;
+            }
+
+            items = exercises.Select(e => new QuizItem(e)).ToList();
+            maxScore = exercises.Sum(e => e.Points);
+            startedAt = DateTime.UtcNow;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Lecture des exercices impossible");
+            error = DbMessages.Unavailable;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (items is null || score is not null || saving)
+            return;
+
+        error = answerError = null;
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.Answer)))
+        {
+            answerError = "Veuillez répondre à toutes les questions.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var attempt = new Attempt
+            {
+                StudentId = selection.StudentId,
+                ChapterId = selection.ChapterId,
+                StartedAt = startedAt,
+                CompletedAt = DateTime.UtcNow
+            };
+
+            foreach (var item in items)
+            {
+                item.IsCorrect = AnswerChecker.IsCorrect(item.Answer, item.Exercise.CorrectAnswer);
+                attempt.Answers.Add(new StudentAnswer
+                {
+                    ExerciseId = item.Exercise.Id,
+                    Answer = item.Answer!.Trim(),
+                    IsCorrect = item.IsCorrect
+                });
+            }
+
+            attempt.Score = items.Where(i => i.IsCorrect).Sum(i => i.Exercise.Points);
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.Attempts.Add(attempt);
+            await db.SaveChangesAsync();
+            score = attempt.Score;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Enregistrement de la tentative impossible");
+            error = DbMessages.Unavailable;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private sealed class Selection
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Choisissez un étudiant.")]
+        public int StudentId { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Choisissez un chapitre.")]
+        public int ChapterId { get; set; }
+    }
+
+    private sealed class QuizItem(Exercise exercise)
+    {
+        public Exercise Exercise { get; } = exercise;
+        public string? Answer { get; set; }
+        public bool IsCorrect { get; set; }
+    }
+}

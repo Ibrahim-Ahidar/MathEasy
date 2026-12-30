@@ -136,3 +136,16 @@ svg {
     line-height: 60px;
     background-color: white;
 }
+
+/* Blazor */
+
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 10px 20px;
+    background: #fef3c7;
+    z-index: 1000;
+}

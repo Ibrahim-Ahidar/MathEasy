@@ -1,0 +1,62 @@
+@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error - MathEasy</PageTitle>
+
+<div class="container mt-5">
+    <div class="alert alert-danger" role="alert">
+        <h1 class="text-danger">An error occurred.</h1>
+
+        <h2 class="text-danger">
+            Something went wrong while processing your request.
+        </h2>
+    </div>
+
+    @if (ShowRequestId)
+    {
+        <p>
+            <strong>Request ID:</strong>
+            <code>@RequestId</code>
+        </p>
+    }
+
+    <div class="mt-4">
+        <h3>What can you do?</h3>
+
+        <p>
+            Please return to the previous page and try again.
+            If the problem continues, contact the administrator.
+        </p>
+
+        <a href="" class="btn btn-primary">
+            Return to Home
+        </a>
+    </div>
+
+    <hr />
+
+    <div class="text-muted">
+        <p>
+            If you are running this application locally, enable
+            Development Mode to see detailed error information.
+        </p>
+
+        <p>
+            <strong>Warning:</strong>
+            Development Mode should not be enabled in deployed applications
+            because it can expose sensitive information.
+        </p>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}
